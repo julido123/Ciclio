@@ -1,0 +1,129 @@
+// Ciclio — modelo orientado a web (PostgreSQL). Configura DATABASE_URL en .env
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Deportista gestionado por el entrenador
+model Athlete {
+  id          String   @id @default(cuid())
+  firstName   String
+  lastName    String
+  dateOfBirth DateTime
+  /// true = Liga (federado), false = Novato
+  isFederated Boolean  @default(true)
+  email       String?
+  sport       String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  trainingSessions TrainingSession[]
+  trainingPlans    TrainingPlan[]    @relation("AthletePlans")
+  personalRecords  PersonalRecord[]
+}
+
+/// Marca personal (PR): disciplina, marca, unidad opcional
+model PersonalRecord {
+  id        String    @id @default(cuid())
+  athleteId String
+  athlete   Athlete   @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+  event     String
+  value     String
+  unit      String?
+  notes     String?
+  achievedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+/// Macrociclo → mesociclo → microciclo (jerarquía opcional vía parentPlanId)
+model TrainingPlan {
+  id           String  @id @default(cuid())
+  athleteId    String
+  athlete      Athlete @relation("AthletePlans", fields: [athleteId], references: [id], onDelete: Cascade)
+  parentPlanId String?
+  parentPlan   TrainingPlan?  @relation("PlanHierarchy", fields: [parentPlanId], references: [id], onDelete: SetNull)
+  childPlans   TrainingPlan[] @relation("PlanHierarchy")
+
+  name        String
+  description String?
+  /// macrocycle | mesocycle | microcycle
+  planType  String
+  startDate DateTime
+  endDate   DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions TrainingSession[]
+}
+
+/// Sesión de entrenamiento concreta (planificada o realizada)
+model TrainingSession {
+  id             String        @id @default(cuid())
+  athleteId      String
+  athlete        Athlete       @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+  trainingPlanId String?
+  trainingPlan   TrainingPlan? @relation(fields: [trainingPlanId], references: [id], onDelete: SetNull)
+
+  title       String
+  sessionDate DateTime
+  /// Duración total en minutos (opcional)
+  durationMin Int?
+  notes       String?
+  /// planned | completed | skipped
+  status    String   @default("planned")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessionExercises SessionExercise[]
+  metrics          Metric[]
+}
+
+/// Catálogo de ejercicios (reutilizable entre sesiones)
+model Exercise {
+  id          String   @id @default(cuid())
+  name        String
+  category    String?
+  /// Unidad por defecto: s, m, km, kg, reps, etc.
+  defaultUnit String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  sessionExercises SessionExercise[]
+}
+
+/// Ejercicio incluido en una sesión (orden, notas)
+model SessionExercise {
+  id         String          @id @default(cuid())
+  sessionId  String
+  session    TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exerciseId String
+  exercise   Exercise        @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  orderIndex Int             @default(0)
+  notes      String?
+
+  metrics Metric[]
+}
+
+/// Medición: tiempo, distancia, carga, FC, RPE, etc.
+model Metric {
+  id                String           @id @default(cuid())
+  trainingSessionId String
+  trainingSession   TrainingSession  @relation(fields: [trainingSessionId], references: [id], onDelete: Cascade)
+  sessionExerciseId String?
+  sessionExercise   SessionExercise? @relation(fields: [sessionExerciseId], references: [id], onDelete: Cascade)
+
+  /// time | distance | load | heart_rate | rpe | pace | custom
+  metricType String
+  unit       String?
+  value      Float
+  label      String?
+
+  createdAt DateTime @default(now())
+}
